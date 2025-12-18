@@ -247,12 +247,10 @@ public class QuizServer extends UnicastRemoteObject implements ElectionService {
 
                 if (myConfigVal != null) {
                     publicIp = myConfigVal.split(":")[0];
-                } else {
-                    publicIp = java.net.InetAddress.getLocalHost().getHostAddress();
                 }
 
                 System.setProperty("java.rmi.server.hostname", publicIp);
-                System.out.println("DEBUG: RMI Hostname set to: " + publicIp);
+                System.out.println(">>> FORCING RMI ADVERTISE IP: " + publicIp);
                 System.out.println("------------------------------------------------");
                 System.out.println(">> CLIENTS SHOULD CONNECT TO IP: " + publicIp);
                 System.out.println("------------------------------------------------");
@@ -307,14 +305,37 @@ public class QuizServer extends UnicastRemoteObject implements ElectionService {
     }
 
     public static void main(String[] args) {
-        int id = 1; // Default ID
+        int id = 1;
         if (args.length > 0) {
-            // Sanitize input: remove any non-numeric characters (like quotes ' or ")
             String cleanArg = args[0].replaceAll("[^0-9]", "");
             if (!cleanArg.isEmpty()) {
                 id = Integer.parseInt(cleanArg);
             }
         }
+
+        // --- CRITICAL FIX: Set RMI Hostname BEFORE starting server ---
+        try {
+            java.util.Properties tempConfig = new java.util.Properties();
+            try (java.io.BufferedReader br = new java.io.BufferedReader(new java.io.FileReader("peers.txt"))) {
+                String line;
+                int count = 1;
+                while ((line = br.readLine()) != null) {
+                    line = line.trim();
+                    if (line.isEmpty() || line.startsWith("#"))
+                        continue;
+                    if (count == id) {
+                        String publicIp = line.split(":")[0];
+                        System.setProperty("java.rmi.server.hostname", publicIp);
+                        System.out.println(">>> RMI HOSTNAME SET TO: " + publicIp);
+                        break;
+                    }
+                    count++;
+                }
+            }
+        } catch (Exception e) {
+            System.err.println("Note: Could not pre-set RMI hostname from peers.txt");
+        }
+        // -------------------------------------------------------------
 
         try {
             new QuizServer(id).start();

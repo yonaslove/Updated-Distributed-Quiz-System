@@ -78,6 +78,8 @@ public class QuizClient extends JFrame {
     private boolean attemptConnection(String serverAddr) {
         try {
             String[] parts = serverAddr.split(":");
+            if (parts.length < 2)
+                return false;
             String host = parts[0];
             int port = Integer.parseInt(parts[1]);
 
@@ -89,30 +91,18 @@ public class QuizClient extends JFrame {
                 System.out.println("Connected to Leader/Node at " + serverAddr);
                 return true;
             } catch (java.rmi.NotBoundException nbe) {
-                // If QuizService is not bound, it might be a BACKUP node (Node 2, 3, 4 etc)
-                // Let's ask it who the leader is.
-                System.out.println("QuizService not found at " + serverAddr + ". Checking if it's a backup node...");
-
-                // We need to guess the Node ID? Or just iterate 1..4?
-                // Or better: list the registry to find "Node_X"
+                System.out.println("Node found at " + serverAddr + " but it is a BACKUP node.");
                 String[] boundNames = registry.list();
                 for (String name : boundNames) {
                     if (name.startsWith("Node_")) {
                         common.ElectionService es = (common.ElectionService) registry.lookup(name);
                         int leaderId = es.getCurrentLeaderId();
-                        System.out.println("Backup Node says Leader ID is: " + leaderId);
-
                         if (leaderId != -1) {
-                            // Find Leader IP from Topology
                             java.util.List<String> topo = es.getClusterTopology();
                             if (topo != null && leaderId > 0 && leaderId <= topo.size()) {
-                                String leaderAddr = topo.get(leaderId - 1); // List is 0-indexed, ID 1-indexed
+                                String leaderAddr = topo.get(leaderId - 1);
                                 if (!leaderAddr.equals(serverAddr)) {
                                     System.out.println("Redirecting to Leader at: " + leaderAddr);
-
-                                    // RECURSIVE ATTEMPT
-                                    // Avoid infinite loop if config is wrong?
-                                    // Simple check: don't redirect to self (already checked above)
                                     return attemptConnection(leaderAddr);
                                 }
                             }
@@ -120,10 +110,7 @@ public class QuizClient extends JFrame {
                     }
                 }
             }
-
-            // Prioritize this server in list for next time (simple optimization)
-            // But main logic is in updateTopology
-            return false; // Failed if we reach here
+            return false;
         } catch (Exception e) {
             System.err.println("Failed to connect to " + serverAddr + ": " + e.getMessage());
         }
@@ -184,19 +171,36 @@ public class QuizClient extends JFrame {
 
     private void loadConfig() {
         config = new java.util.Properties();
+
+        // 1. Try config.properties first (Legacy/Default)
         try (java.io.InputStream input = new java.io.FileInputStream("config.properties")) {
             config.load(input);
-            // Collect all vals that look like host:port
             for (String key : config.stringPropertyNames()) {
                 if (key.startsWith("node.")) {
-                    serverList.add(config.getProperty(key));
+                    String val = config.getProperty(key);
+                    if (!serverList.contains(val))
+                        serverList.add(val);
                 }
             }
         } catch (Exception e) {
-            System.err.println("Client could not load config.properties. Will prompt user.");
+            System.err.println("Client: No config.properties found.");
         }
 
-        // Don't do anything else, connection loop handles empty list
+        // 2. Load peers.txt (The Authority)
+        try (java.io.BufferedReader br = new java.io.BufferedReader(new java.io.FileReader("peers.txt"))) {
+            String line;
+            while ((line = br.readLine()) != null) {
+                line = line.trim();
+                if (line.isEmpty() || line.startsWith("#"))
+                    continue;
+                if (!serverList.contains(line)) {
+                    serverList.add(line);
+                }
+            }
+            System.out.println("Client loaded " + serverList.size() + " potential servers from peers.txt/config.");
+        } catch (Exception e) {
+            System.err.println("Client could not load peers.txt.");
+        }
     }
 
     // ---------------- ROBUST RMI CONNECTION LOGIC ----------------
