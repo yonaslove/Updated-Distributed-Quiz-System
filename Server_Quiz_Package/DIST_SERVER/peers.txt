@@ -1,0 +1,23 @@
+# Distributed Quiz System - Cluster Peers Configuration
+# List all servers in the cluster (Format: IP:PORT)
+# The order defines the Node ID (Line 1 = Node 1, Line 2 = Node 2, etc.)
+
+# Example for Local Testing (4 separate processes on localhost):
+#127.0.0.1:1099
+#127.0.0.1:1100
+#127.0.0.1:1101
+#127.0.0.1:1102
+
+# -----------------------------------------------------------------------
+# LAN CONFIGURATION (For multiple devices)
+# -----------------------------------------------------------------------
+# Instructions:
+# 1. Run 'ipconfig' (Windows) on each device to find its IPv4 Address.
+# 2. Uncomment the 4 lines below by removing the '#' symbol.
+# 3. Replace the IPs (192.168.x.x) with the ACTUAL IPs of your devices.
+# 4. Comment out the "Local Testing" lines above (add '#').
+
+192.168.137.226:1099
+192.168.137.226:1100
+192.168.137.226:1101
+192.168.137.226:1102

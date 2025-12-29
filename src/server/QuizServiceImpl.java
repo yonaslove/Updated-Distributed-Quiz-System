@@ -210,19 +210,43 @@ public class QuizServiceImpl extends UnicastRemoteObject implements QuizService 
     public boolean addTeacher(String username, String password, String fullName, String department)
             throws RemoteException {
         System.out.println("Admin adding teacher: " + username);
-        return dbManager.addTeacher(username, password, fullName, department);
+        try {
+            return dbManager.addTeacher(username, password, fullName, department);
+        } catch (Exception e) {
+            throw new RemoteException("Failed: " + e.getMessage());
+        }
     }
 
     @Override
     public boolean addReviewer(String username, String password, String fullName) throws RemoteException {
         System.out.println("Admin adding reviewer: " + username);
-        return dbManager.addReviewer(username, password, fullName);
+        try {
+            return dbManager.addReviewer(username, password, fullName);
+        } catch (Exception e) {
+            throw new RemoteException("Failed: " + e.getMessage());
+        }
     }
 
     @Override
     public boolean addStudent(String username, String password, String fullName, String department, String gender)
             throws RemoteException {
         System.out.println("Admin adding student: " + username);
-        return dbManager.addStudent(username, password, fullName, department, gender);
+        try {
+            return dbManager.addStudent(username, password, fullName, department, gender);
+        } catch (Exception e) {
+            throw new RemoteException("Failed: " + e.getMessage());
+        }
+    }
+
+    @Override
+    public boolean forceImportStudents() throws RemoteException {
+        dbManager.forceImportStudents();
+        return true;
+    }
+
+    @Override
+    public boolean importStudentsBatch(List<User> students) throws RemoteException {
+        System.out.println("Admin remotely pushing a batch of " + students.size() + " students.");
+        return dbManager.importStudentsBatch(students);
     }
 }

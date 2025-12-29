@@ -76,4 +76,8 @@ public interface QuizService extends Remote {
 
         boolean addStudent(String username, String password, String fullName, String department, String gender)
                         throws RemoteException;
+
+        boolean forceImportStudents() throws RemoteException;
+
+        boolean importStudentsBatch(List<User> students) throws RemoteException;
 }

@@ -1,0 +1,27 @@
+HOW TO CONNECT TO THE QUIZ SERVER
+=================================
+
+1. ASK THE ADMIN FOR THE SERVER IP ADDRESS
+   The person running the "Main Server" (Node 1) needs to find their IP address.
+   (They can open Command Prompt and type `ipconfig` to find it, e.g., 192.168.1.50).
+
+2. EDIT 'peers.txt'
+   - Open the 'peers.txt' file in this folder using Notepad.
+   - You will see a list of IP addresses (like 127.0.0.1:1099).
+   - REPLACE '127.0.0.1' with the actual Server IP address provided by the Admin.
+   
+   Example:
+   If the Admin IP is 192.168.1.50, change the line:
+   127.0.0.1:1099
+   to
+   192.168.1.50:1099
+
+3. SAVE THE FILE
+   Save 'peers.txt' and close it.
+
+4. RUN THE CLIENT
+   Double-click 'run-client.bat'. It will now automatically connect to the new IP.
+
+ALTERNATIVE:
+   If you don't want to edit the file, you can just run the client, wait for it to fail,
+   and then click the "Change Host" button on the login screen to type the IP manually.

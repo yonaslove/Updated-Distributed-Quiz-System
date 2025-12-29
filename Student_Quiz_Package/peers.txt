@@ -1,0 +1,15 @@
+# Distributed Quiz System - Server List
+# ==========================================
+# INSTRUCTIONS:
+# 1. Ask the Server Admin for their IP Address (e.g., 192.168.1.50)
+# 2. Replace '127.0.0.1' below with that IP Address.
+# 3. Save this file.
+# ==========================================
+
+# Main Server (Node 1) - EDIT THIS LINE
+192.168.137.1:1099
+
+# Backup Servers (Optional - Leave as is if unsure)
+192.168.137.1:1100
+192.168.137.1:1101
+192.168.137.1:1102

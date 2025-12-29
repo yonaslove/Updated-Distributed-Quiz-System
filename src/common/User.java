@@ -14,6 +14,8 @@ public class User implements Serializable {
     private int score;
     private boolean hasSubmitted;
     private String gender;
+    private String admissionType;
+    private String program;
 
     public User(int id, String username, String role, String fullName, String department) {
         this.id = id;
@@ -24,6 +26,8 @@ public class User implements Serializable {
         this.score = 0;
         this.hasSubmitted = false;
         this.gender = "Unknown"; // Default legacy
+        this.admissionType = "Regular";
+        this.program = "Degree";
     }
 
     public void setGender(String gender) {
@@ -32,6 +36,22 @@ public class User implements Serializable {
 
     public String getGender() {
         return gender;
+    }
+
+    public void setAdmissionType(String admissionType) {
+        this.admissionType = admissionType;
+    }
+
+    public String getAdmissionType() {
+        return admissionType;
+    }
+
+    public void setProgram(String program) {
+        this.program = program;
+    }
+
+    public String getProgram() {
+        return program;
     }
 
     public int getId() {

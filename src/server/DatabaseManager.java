@@ -65,7 +65,14 @@ public class DatabaseManager {
                     "id INT AUTO_INCREMENT PRIMARY KEY, " +
                     "username VARCHAR(50) NOT NULL UNIQUE, " +
                     "password VARCHAR(255) NOT NULL, " +
-                    "full_name VARCHAR(100))");
+                    "full_name VARCHAR(100), " +
+                    "department VARCHAR(100))");
+
+            // Migration: Add department to teachers if missing
+            try {
+                stmt.executeUpdate("ALTER TABLE teachers ADD COLUMN department VARCHAR(100)");
+            } catch (SQLException e) {
+            }
 
             // REVIEWERS TABLE (Exam Reviewer)
             stmt.executeUpdate("CREATE TABLE IF NOT EXISTS reviewers (" +
@@ -82,15 +89,17 @@ public class DatabaseManager {
                     "full_name VARCHAR(100), " +
                     "department VARCHAR(100), " +
                     "gender VARCHAR(10), " +
+                    "admission_type VARCHAR(50), " +
+                    "program VARCHAR(100), " +
                     "score INT DEFAULT 0, " +
                     "has_submitted BOOLEAN DEFAULT FALSE)");
 
-            // Migration: Add gender column if it doesn't exist (Fix for Add User issue)
             try {
-                stmt.executeUpdate("ALTER TABLE students ADD COLUMN gender VARCHAR(10)");
-                System.out.println("Applied migration: Added 'gender' column to students table.");
+                stmt.executeUpdate("ALTER TABLE students ADD COLUMN admission_type VARCHAR(50)");
+                stmt.executeUpdate("ALTER TABLE students ADD COLUMN program VARCHAR(100)");
+                System.out.println("Applied migration: Added metadata columns to students table.");
             } catch (SQLException e) {
-                // Column likely already exists
+                // Columns likely already exist
             }
 
             // SUBJECTS TABLE
@@ -268,26 +277,42 @@ public class DatabaseManager {
         }
     }
 
+    public void forceImportStudents() {
+        importStudentsFromCSV(true);
+    }
+
     private void importStudentsFromCSV() {
+        importStudentsFromCSV(false);
+    }
+
+    private void importStudentsFromCSV(boolean force) {
         String csvFile = "students.CSV";
         File f = new File(csvFile);
         if (!f.exists())
             return;
 
         // Check if students already imported
-        try {
-            Statement checkStmt = connection.createStatement();
-            ResultSet rs = checkStmt.executeQuery("SELECT COUNT(*) FROM students");
-            if (rs.next() && rs.getInt(1) > 0) {
-                System.out.println("Students already imported. Skipping CSV import.");
-                return;
+        if (!force) {
+            try {
+                Statement checkStmt = connection.createStatement();
+                ResultSet rs = checkStmt.executeQuery("SELECT COUNT(*) FROM students");
+                if (rs.next() && rs.getInt(1) > 0) {
+                    System.out.println("Students already imported. Skipping CSV import.");
+                    return;
+                }
+            } catch (SQLException e) {
+                System.err.println("Error checking student count: " + e.getMessage());
             }
-        } catch (SQLException e) {
-            System.err.println("Error checking student count: " + e.getMessage());
+        } else {
+            System.out.println("Force importing students. Updating existing records or adding new ones...");
         }
 
         System.out.println("Importing students from " + csvFile + " into 'students' table...");
-        String sql = "INSERT INTO students (username, password, full_name, department) VALUES (?, ?, ?, ?)";
+        String sql = "INSERT INTO students (username, password, full_name, department, gender, admission_type, program) "
+                +
+                "VALUES (?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE " +
+                "full_name = VALUES(full_name), department = VALUES(department), gender = VALUES(gender), " +
+                "admission_type = VALUES(admission_type), program = VALUES(program)";
 
         try (BufferedReader br = new BufferedReader(new FileReader(csvFile));
                 PreparedStatement pstmt = connection.prepareStatement(sql)) {
@@ -306,28 +331,36 @@ public class DatabaseManager {
                 String username = parts[0].trim(); // DBU ID
                 String password = "pass123"; // Default password
                 String fullName = parts[2].trim() + " " + parts[3].trim() + " " + parts[4].trim();
+                String gender = parts[5].trim();
+                String admission = parts[6].trim();
+                String program = parts[7].trim();
                 String department = parts[8].trim();
 
                 pstmt.setString(1, username);
                 pstmt.setString(2, password);
                 pstmt.setString(3, fullName);
                 pstmt.setString(4, department);
+                pstmt.setString(5, gender);
+                pstmt.setString(6, admission);
+                pstmt.setString(7, program);
 
                 try {
                     pstmt.executeUpdate();
                     count++;
                 } catch (SQLException e) {
-                    // Ignore duplicates
+                    // Ignore duplicates if ON DUPLICATE fails
                 }
             }
-            System.out.println("Student CSV Import Complete. Imported " + count + " students.");
+            System.out.println("Student CSV Import Complete. Processed " + count + " students.");
         } catch (Exception e) {
             System.err.println("CSV Import Failed: " + e.getMessage());
         }
     }
 
     public common.User authenticate(String username, String password) {
+        System.out.println("DEBUG: Authenticating user: [" + username + "]");
         if (useMock) {
+            System.out.println("DEBUG: MOCK MODE - Login: " + username);
             if ("admin".equals(username))
                 return new User(1, "admin", "ADMIN", "Admin", "IT");
             if ("creator".equals(username))
@@ -342,6 +375,7 @@ public class DatabaseManager {
             psAdmin.setString(2, password);
             ResultSet rsA = psAdmin.executeQuery();
             if (rsA.next()) {
+                System.out.println("DEBUG: Success in 'admins' table.");
                 return new User(rsA.getInt("id"), rsA.getString("username"), "ADMIN", rsA.getString("full_name"),
                         "Admin Dept");
             }
@@ -353,6 +387,7 @@ public class DatabaseManager {
             psTeach.setString(2, password);
             ResultSet rsT = psTeach.executeQuery();
             if (rsT.next()) {
+                System.out.println("DEBUG: Success in 'teachers' table.");
                 return new User(rsT.getInt("id"), rsT.getString("username"), "TEACHER", rsT.getString("full_name"),
                         "Exam Creator");
             }
@@ -364,6 +399,7 @@ public class DatabaseManager {
             psReviewer.setString(2, password);
             ResultSet rsR = psReviewer.executeQuery();
             if (rsR.next()) {
+                System.out.println("DEBUG: Success in 'reviewers' table.");
                 return new User(rsR.getInt("id"), rsR.getString("username"), "REVIEWER", rsR.getString("full_name"),
                         "Exam Reviewer");
             }
@@ -375,15 +411,41 @@ public class DatabaseManager {
             psStud.setString(2, password);
             ResultSet rsS = psStud.executeQuery();
             if (rsS.next()) {
+                System.out.println("DEBUG: Success in 'students' table.");
                 User u = new User(rsS.getInt("id"), rsS.getString("username"), "STUDENT", rsS.getString("full_name"),
                         rsS.getString("department"));
                 u.setScore(rsS.getInt("score"));
                 u.setHasSubmitted(rsS.getBoolean("has_submitted"));
                 return u;
             }
+
+            // Check Legacy Users Table as Fallback
+            System.out.println("DEBUG: Trying legacy 'users' table...");
+            try {
+                PreparedStatement psLegacy = connection
+                        .prepareStatement("SELECT * FROM users WHERE username = ? AND password = ?");
+                psLegacy.setString(1, username);
+                psLegacy.setString(2, password);
+                ResultSet rsL = psLegacy.executeQuery();
+                if (rsL.next()) {
+                    String role = rsL.getString("role");
+                    System.out.println("DEBUG: Success in legacy 'users' table. Role: " + role);
+                    // Match current role format
+                    String mappedRole = role;
+                    if ("TEACHER".equalsIgnoreCase(role))
+                        mappedRole = "ADMIN";
+                    return new User(rsL.getInt("id"), rsL.getString("username"), mappedRole, rsL.getString("username"),
+                            "Legacy Dept");
+                }
+            } catch (SQLException e) {
+                // Ignore if table doesn't exist
+            }
+
         } catch (SQLException e) {
+            System.err.println("DEBUG: Auth Exception: " + e.getMessage());
             e.printStackTrace();
         }
+        System.out.println("DEBUG: Authentication FAILED for [" + username + "]");
         return null;
     }
 
@@ -560,6 +622,9 @@ public class DatabaseManager {
                         rs.getString("department"));
                 u.setScore(rs.getInt("score"));
                 u.setHasSubmitted(rs.getBoolean("has_submitted"));
+                u.setGender(rs.getString("gender"));
+                u.setAdmissionType(rs.getString("admission_type"));
+                u.setProgram(rs.getString("program"));
                 list.add(u);
             }
         } catch (SQLException e) {
@@ -720,10 +785,35 @@ public class DatabaseManager {
 
     public boolean publishSubject(int subjectId) {
         try {
+            // First get the intended duration
+            PreparedStatement getPs = connection.prepareStatement(
+                    "SELECT start_time, end_time FROM subjects WHERE id = ?");
+            getPs.setInt(1, subjectId);
+            ResultSet rs = getPs.executeQuery();
+
+            long durationMs = 3600000; // Default 1 hour if something is wrong
+            if (rs.next()) {
+                Timestamp start = rs.getTimestamp("start_time");
+                Timestamp end = rs.getTimestamp("end_time");
+                if (start != null && end != null) {
+                    durationMs = end.getTime() - start.getTime();
+                }
+            }
+
+            // Enforce minimum 1 hour duration (Phase 1 requirement)
+            if (durationMs < 3600000) {
+                durationMs = 3600000;
+            }
+
+            Timestamp now = new Timestamp(System.currentTimeMillis());
+            Timestamp newEnd = new Timestamp(now.getTime() + durationMs);
+
             // Only allow publishing if status is QUESTIONS_PENDING
             PreparedStatement ps = connection.prepareStatement(
-                    "UPDATE subjects SET is_published = TRUE, status = 'PUBLISHED' WHERE id = ? AND status = 'QUESTIONS_PENDING'");
-            ps.setInt(1, subjectId);
+                    "UPDATE subjects SET start_time = ?, end_time = ?, is_published = TRUE, status = 'PUBLISHED' WHERE id = ? AND status = 'QUESTIONS_PENDING'");
+            ps.setTimestamp(1, now);
+            ps.setTimestamp(2, newEnd);
+            ps.setInt(3, subjectId);
             return ps.executeUpdate() > 0;
         } catch (Exception e) {
             e.printStackTrace();
@@ -834,47 +924,63 @@ public class DatabaseManager {
         return list;
     }
 
-    public boolean addTeacher(String username, String password, String fullName, String department) {
-        try {
-            PreparedStatement ps = connection.prepareStatement(
-                    "INSERT INTO teachers (username, password, full_name, department) VALUES (?, ?, ?, ?)");
-            ps.setString(1, username);
-            ps.setString(2, password); // In real app, hash this!
-            ps.setString(3, fullName);
-            ps.setString(4, department);
-            return ps.executeUpdate() > 0;
-        } catch (SQLException e) {
-            System.err.println("Error adding teacher: " + e.getMessage());
-            return false;
-        }
+    public boolean addTeacher(String username, String password, String fullName, String department)
+            throws SQLException {
+        PreparedStatement ps = connection.prepareStatement(
+                "INSERT INTO teachers (username, password, full_name, department) VALUES (?, ?, ?, ?)");
+        ps.setString(1, username);
+        ps.setString(2, password); // In real app, hash this!
+        ps.setString(3, fullName);
+        ps.setString(4, department);
+        return ps.executeUpdate() > 0;
     }
 
-    public boolean addReviewer(String username, String password, String fullName) {
-        try {
-            PreparedStatement ps = connection.prepareStatement(
-                    "INSERT INTO reviewers (username, password, full_name) VALUES (?, ?, ?)");
-            ps.setString(1, username);
-            ps.setString(2, password);
-            ps.setString(3, fullName);
-            return ps.executeUpdate() > 0;
-        } catch (SQLException e) {
-            System.err.println("Error adding reviewer: " + e.getMessage());
-            return false;
-        }
+    public boolean addReviewer(String username, String password, String fullName) throws SQLException {
+        PreparedStatement ps = connection.prepareStatement(
+                "INSERT INTO reviewers (username, password, full_name) VALUES (?, ?, ?)");
+        ps.setString(1, username);
+        ps.setString(2, password);
+        ps.setString(3, fullName);
+        return ps.executeUpdate() > 0;
     }
 
-    public boolean addStudent(String username, String password, String fullName, String department, String gender) {
-        try {
-            PreparedStatement ps = connection.prepareStatement(
-                    "INSERT INTO students (username, password, full_name, department, gender) VALUES (?, ?, ?, ?, ?)");
-            ps.setString(1, username);
-            ps.setString(2, password);
-            ps.setString(3, fullName);
-            ps.setString(4, department);
-            ps.setString(5, gender);
-            return ps.executeUpdate() > 0;
+    public boolean addStudent(String username, String password, String fullName, String department, String gender)
+            throws SQLException {
+        PreparedStatement ps = connection.prepareStatement(
+                "INSERT INTO students (username, password, full_name, department, gender) VALUES (?, ?, ?, ?, ?)");
+        ps.setString(1, username);
+        ps.setString(2, password);
+        ps.setString(3, fullName);
+        ps.setString(4, department);
+        ps.setString(5, gender);
+        return ps.executeUpdate() > 0;
+    }
+
+    public boolean importStudentsBatch(List<User> students) {
+        String sql = "INSERT INTO students (username, password, full_name, department, gender, admission_type, program) "
+                +
+                "VALUES (?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE " +
+                "full_name = VALUES(full_name), department = VALUES(department), gender = VALUES(gender), " +
+                "admission_type = VALUES(admission_type), program = VALUES(program)";
+
+        try (PreparedStatement pstmt = connection.prepareStatement(sql)) {
+            int count = 0;
+            for (User s : students) {
+                pstmt.setString(1, s.getUsername());
+                pstmt.setString(2, "pass123"); // Default
+                pstmt.setString(3, s.getFullName());
+                pstmt.setString(4, s.getDepartment());
+                pstmt.setString(5, s.getGender());
+                pstmt.setString(6, s.getAdmissionType());
+                pstmt.setString(7, s.getProgram());
+                pstmt.addBatch();
+                count++;
+            }
+            pstmt.executeBatch();
+            System.out.println("Remote Batch Import Complete. Processed " + count + " students.");
+            return true;
         } catch (SQLException e) {
-            System.err.println("Error adding student: " + e.getMessage());
+            System.err.println("Remote Batch Import Failed: " + e.getMessage());
             return false;
         }
     }
